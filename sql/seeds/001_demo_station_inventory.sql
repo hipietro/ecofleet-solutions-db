@@ -39,15 +39,17 @@ BEGIN
         (demo_hub, 1, 22, 1, 'DEMO Ritiro', 'Indirizzo fittizio'),
         (demo_hub, 2, 22, 1, 'DEMO Restituzione', 'Indirizzo fittizio');
 
-    -- Set fictional, explicitly known occupancy and technical conditions.
+    -- Create both operational slots with known occupancy.
     INSERT INTO PuntoAccesso
         (codicehub, numerostazione, numeropunto, tipoconnettore,
-         veicolo, occupazione_verificata, operativo)
+         occupazione_verificata, operativo)
     VALUES
-        (demo_hub, 1, 1, get_tipo_connettore_veicolo(demo_veicolo),
-         demo_veicolo, TRUE, TRUE),
-        (demo_hub, 2, 1, get_tipo_connettore_veicolo(demo_veicolo),
-         NULL, TRUE, TRUE);
+        (demo_hub, 1, 1, get_tipo_connettore_veicolo(demo_veicolo), TRUE, TRUE),
+        (demo_hub, 2, 1, get_tipo_connettore_veicolo(demo_veicolo), TRUE, TRUE);
+
+    -- Assign the demo vehicle to the departure slot.
+    INSERT INTO PosizioneParcheggio (veicolo, codicehub, numerostazione, numeropunto)
+    VALUES (demo_veicolo, demo_hub, 1, 1);
 
     RAISE NOTICE 'Creati hub DEMO % e veicolo DEMO %.',
         demo_hub, demo_veicolo;

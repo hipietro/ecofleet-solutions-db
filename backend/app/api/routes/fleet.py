@@ -122,25 +122,28 @@ def list_access_points(codicehub: int, numerostazione: int):
                 raise HTTPException(status_code=404, detail="Stazione non trovata.")
 
             #derive occupancy without interpreting unverified points as free.
+            #Keep empty slots in the result and read assignments from the parking table.
             cur.execute(
                 """
                 SELECT
-                    codicehub,
-                    numerostazione,
-                    numeropunto,
-                    tipoconnettore,
-                    veicolo,
-                    tipoconnettore,
-                    veicolo,
-                    operativo,
+                    p.codicehub,
+                    p.numerostazione,
+                    p.numeropunto,
+                    p.tipoconnettore,
+                    pos.veicolo,
+                    p.operativo,
                     CASE
-                        WHEN NOT occupazione_verificata THEN 'non_verificato'
-                        WHEN veicolo IS NULL THEN 'libero'
-                        ELSE 'occupato'
+                        WHEN pos.veicolo IS NOT NULL THEN 'occupato'
+                        WHEN p.occupazione_verificata THEN 'libero'
+                        ELSE 'non_verificato'
                     END AS stato_occupazione
-                FROM PuntoAccesso
-                WHERE codicehub = %s AND numerostazione = %s
-                ORDER BY numeropunto;
+                FROM PuntoAccesso AS p
+                LEFT JOIN PosizioneParcheggio AS pos
+                    ON pos.codicehub = p.codicehub
+                    AND pos.numerostazione = p.numerostazione
+                    AND pos.numeropunto = p.numeropunto
+                WHERE p.codicehub = %s AND p.numerostazione = %s
+                ORDER BY p.numeropunto;
                 """,
                 (codicehub, numerostazione),
             )

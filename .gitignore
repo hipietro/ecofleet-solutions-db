@@ -18,3 +18,5 @@ __pycache__/
 fastapi_concepts.md
 
 to_run.txt
+skills-lock.json
+.agents

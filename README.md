@@ -214,13 +214,14 @@ The academic sample data does not provide accounts with predefined login credent
 
 Apply migrations `002` through `008` once per database, in order. Station locations remain unset until verified data is supplied. Existing access points start with unknown occupancy and technical operability; an unassigned point is not automatically known to be free or functional. Migrations `005` and `006` add support for recording street return and pickup locations in rental history. The current API still requires a station access point. Migration `007` creates the current parking table. Migration `008` moves existing slot assignments to that table. Apply it together with the backend version that reads assignments from the new table.
 
-For an optional development-only example, run the following seed once after all migrations:
+For optional development data, run either or both seeds once after all migrations:
 
 ```bash
 psql -h localhost -U postgres -d ecofleet -v ON_ERROR_STOP=1 -f sql/seeds/001_demo_station_inventory.sql
+psql -h localhost -U postgres -d ecofleet -v ON_ERROR_STOP=1 -f sql/seeds/002_demo_street_parking.sql
 ```
 
-It creates a dedicated DEMO vehicle, hub and two stations: an occupied departure slot and a free return slot. Existing inventory is left unchanged. Locations and technical conditions are fictional; this is not GPS telemetry. The script prints the generated hub/vehicle identifiers and rejects repeat execution when its DEMO vehicle already exists.
+The first seed creates `DEMO-EC01`, a hub and two stations with an occupied departure slot and a free return slot. It prints the generated hub and vehicle IDs. The second seed creates `DEMO-EC02` with fictional street coordinates. Both seeds reject repeat execution and preserve existing inventory.
 
 ### 4. Start the backend
 

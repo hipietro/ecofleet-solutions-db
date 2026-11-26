@@ -2,8 +2,8 @@
 -- Purpose: Create a dedicated demonstration vehicle and departure/return charging slots.
 -- Responsibilities: Add clearly labelled fictional data without reassigning existing vehicles
 --   or changing existing points; reject accidental repeat execution.
--- Connections: Requires migrations 001 through 004 and the base vehicle/battery triggers;
---   fleet endpoints expose these records for subsequent rental-workflow development.
+-- Connections: Run after migration 008. Uses the vehicle/battery triggers and the current
+--   parking table; fleet endpoints expose the vehicle and station inventory.
 -- Development-only seed: all DEMO locations and technical states are fictional, not telemetry.
 
 BEGIN;

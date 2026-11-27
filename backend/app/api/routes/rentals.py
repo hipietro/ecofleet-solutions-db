@@ -1,9 +1,9 @@
 # File overview
 # Purpose: Manage rental start, completion and the authenticated rental history.
-# Responsibilities: Coordinate row locks, eligibility checks and atomic wallet, vehicle and
-#   rental changes.
-# Connections: Uses schemas/rentals and api/dependencies; PostgreSQL triggers own pricing,
-#   mileage and receipt generation; Dashboard reads history.
+# Responsibilities: Coordinate eligibility checks and atomic rental, wallet, vehicle and
+#   current parking changes.
+# Connections: Uses schemas/rentals and api/dependencies; fleet routes read PosizioneParcheggio;
+#   PostgreSQL triggers own pricing, mileage and receipts; Dashboard reads history.
 
 # --- Imports and module dependencies ---
 from decimal import Decimal
@@ -69,6 +69,25 @@ def start_rental(request: schemas.RentalStartRequest, current_user: dict = Depen
             batteria = cur.fetchone()
             if not batteria or batteria["percentualebatteria"] < 15:
                 raise HTTPException(status_code=400, detail="Batteria insufficiente o non disponibile: richiesto almeno il 15%.")
+
+            #Remove the recorded parking position as part of the rental transaction.
+            cur.execute("""
+                DELETE FROM PosizioneParcheggio
+                WHERE veicolo = %s
+                RETURNING codicehub, numerostazione, numeropunto;
+            """, (request.veicolo,))
+            posizione = cur.fetchone()
+            punto_richiesto= (request.hubinizio, request.stazioneinizio, request.puntoinizio)
+
+            if posizione is not None: 
+                punto_registrato = (
+                    posizione["codicehub"], posizione["numerostazione"], posizione["numeropunto"]
+                )
+                if punto_registrato != punto_richiesto:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Il veicolo non si trova al punto di ritiro indicato.",
+                    )
 
             # 4. Action: Lock vehicle status
             cur.execute("""
@@ -151,9 +170,24 @@ def stop_rental(request: schemas.RentalStopRequest, current_user: dict = Depends
                     request.puntofine, 
                     request.codicenoleggio
                 ))
+                
                 chiusura = cur.fetchone()
+
+                # Record the station destination, including rentals already active before this change.
+                cur.execute("""
+                    INSERT INTO PosizioneParcheggio (veicolo, codicehub, numerostazione, numeropunto)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (veicolo) DO UPDATE
+                    SET codicehub = EXCLUDED.codicehub,
+                        numerostazione = EXCLUDED.numerostazione,
+                        numeropunto = EXCLUDED.numeropunto,
+                        latitudine = NULL,
+                        longitudine = NULL;
+                """, (noleggio["veicolo"], request.hubfine, request.stazionefine, request.puntofine))
             except (psycopg.errors.RaiseException, psycopg.errors.IntegrityError) as e:
                 conn.rollback()
+                if e.diag.constraint_name == "posizione_parcheggio_punto_unique":
+                    raise HTTPException(status_code=409, detail="Il punto di riconsegna è già occupato.") from e
                 raise HTTPException(
                     status_code=400,
                     detail=f"Impossibile terminare il noleggio: {e.diag.message_primary}"

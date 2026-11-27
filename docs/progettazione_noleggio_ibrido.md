@@ -1,8 +1,8 @@
 <!--
 File overview
 Purpose: Describe the technical design for hybrid electric-car rentals.
-Responsibilities: Document the current constraints, proposed data and API contracts, validation,
-  transactional updates, pricing and implementation order.
+Responsibilities: Document the current constraints, proposed data and API contracts, parking
+  evidence review, validation, transactional updates, pricing and implementation order.
 Connections: Implements the product rules described in ritiro_riconsegna_auto.md and links the affected
   PostgreSQL, FastAPI and React components to the GitHub plan.
 -->
@@ -19,7 +19,7 @@ Per ogni incremento seguiremo lo stesso ordine: **cosa deve succedere**, **come 
 | --- | --- | --- |
 | [Schema SQL iniziale](../sql/ecofleet.sql) | `Noleggio` richiede hub, stazione e punto di partenza. Una corsa completata deve avere anche tutti e tre i riferimenti di arrivo, chilometri e costo | La riconsegna in strada richiede una modifica esplicita ai vincoli, e il ritiro successivo deve poter partire da una posizione stradale |
 | [Schemi noleggio FastAPI](../backend/app/schemas/rentals.py) | I modelli di avvio e chiusura richiedono gli identificativi dello slot. La chiusura richiede anche chilometri percorsi positivi | Il contratto deve distinguere i due tipi di luogo. La fonte dei chilometri resta da definire, soprattutto per una corsa senza spostamento |
-| [Route del noleggio](../backend/app/api/routes/rentals.py) | L’avvio controlla cliente, saldo, veicolo e batteria. La chiusura usa il costo di PostgreSQL e aggiorna saldo e stato del mezzo nella transazione. Nessuna delle due operazioni aggiorna l’occupazione dello slot | Al ritiro e alla riconsegna dovremo coordinare anche la posizione corrente del mezzo. La politica sul credito insufficiente va decisa prima di cambiare il comportamento |
+| [Route del noleggio](../backend/app/api/routes/rentals.py) | L’avvio controlla cliente, saldo, veicolo e batteria e libera il punto di ritiro quando la posizione è registrata. La chiusura usa il costo di PostgreSQL e aggiorna saldo, stato del mezzo e punto di arrivo nella stessa transazione | Estendere il flusso alla strada e introdurre i riscontri fisici. La politica sul credito insufficiente resta da definire |
 | [Migrazioni 002–004](../sql/migrations/) | Registrano ubicazione delle stazioni, assegnazione del mezzo, occupazione verificata e operatività del punto | Questi dati rimangono la base per gli slot. La posizione in strada richiede una rappresentazione propria |
 | [API flotta](../backend/app/api/routes/fleet.py) | Espone stazioni e singoli punti con occupazione e stato tecnico. La lista dei mezzi filtra per stato e marca | Alla mappa serve una posizione corrente per ciascun mezzo ritirabile. Serve inoltre un criterio di compatibilità con l’auto della corsa |
 | [Seed dimostrativo](../sql/seeds/001_demo_station_inventory.sql) | Crea un hub, due stazioni, uno slot occupato e uno libero per un’auto fittizia | È la base per la demo in stazione. Serviranno dati espliciti per un’area, un parcheggio in strada e riscontri simulati |
@@ -80,16 +80,24 @@ Ogni slot ospita un solo mezzo. La simulazione deve esprimere lo stesso vincolo.
 
 ### 3.2 Strada: posizione del mezzo e condizioni di sosta
 
-Per la prima versione propongo di verificare insieme:
+L’area descrive il perimetro del servizio. Per la demo si può usare un rettangolo fittizio configurato nel backend e provarlo con le coordinate DEMO. Per il singolo posto si raccolgono la dichiarazione del cliente e una foto da esaminare.
+
+Per la prima versione propongo di verificare insieme i seguenti elementi.
 
 - coordinate recenti dell’auto ottenute dalla fonte del veicolo;
 - precisione sufficiente per decidere se la sosta rientra in un’area attiva e fuori dalle esclusioni;
 - auto ferma e chiusa, in base a segnali verificabili o al simulatore della demo;
-- conferma della persona di aver lasciato l’auto in un posto dove la sosta è ammessa.
+- dichiarazione della persona di aver lasciato l’auto in un posto adatto alla sosta e ricezione della foto dell’auto parcheggiata.
 
 Il GPS del telefono serve anche quando la persona si è già allontanata. Per questo resta una fonte distinta dal GPS dell’auto. La precisione e l’età ammesse del dato rientrano nella progettazione dell’area e della fonte. Se non si può verificare il posto, servono messaggi distinti per segnale mancante, segnale vecchio, punto sul confine e zona esclusa.
 
 Il sistema deve conservare la posizione di **sosta** per rendere possibile il ritiro successivo. Per mezzi con poca carica o altre limitazioni, distinguere «posizione nota» da «disponibile da ritirare». Lo staff può vedere i casi che richiedono recupero.
+
+#### Foto e revisione
+
+Il backend associa il riferimento alla foto al tentativo, al noleggio e al cliente. Valida la ricezione prima di confermare la chiusura. La foto è consultabile dallo staff autorizzato, con tempi di conservazione da definire. L’invio può essere ritentato e il cliente può recuperare lo stato del tentativo se la risposta si perde.
+
+La revisione è un processo successivo alla chiusura. La decisione dello staff registra l’esito, il motivo, chi ha deciso e quando. Gli esiti iniziali sono sosta approvata, caso inconcludente e problema confermato. Un futuro controllo IA può proporre una priorità o un motivo da verificare. Per valutare una recidiva si contano solo i casi confermati da una persona. Eventuali conseguenze restano soggette alla politica commerciale da definire.
 
 ### 3.3 Simulazione locale e flusso di produzione
 
@@ -99,6 +107,7 @@ Il sistema deve conservare la posizione di **sosta** per rendere possibile il ri
 | Posizione e stato dell’auto | Fixture o simulazione che produce posizione, precisione, movimento e stato di chiusura | Telemetria del veicolo e riscontro sullo stato richiesto |
 | Posizione del telefono | Permesso del browser oppure coordinate chiaramente marcate come dimostrative | Geolocalizzazione fornita dal telefono per l’utente |
 | Area di sosta | Una o più zone fittizie con un punto interno e uno esterno | Aree e regole operative configurate e mantenute dal servizio |
+| Foto della sosta | Foto di prova ed esiti di revisione simulati | Foto legata alla riconsegna e revisione da parte dello staff |
 
 Il client invia l’intenzione di terminare e la modalità scelta. La conferma proviene dal backend e dalla sorgente appropriata. Il backend di produzione deve avere la propria configurazione esplicita per le sorgenti reali. Il flusso dei dati fittizi viene riservato agli ambienti di sviluppo.
 
@@ -118,17 +127,18 @@ Per discutere la forma del dato, questi sono **esempi di richiesta futura**, non
 {
   "codicenoleggio": 123,
   "modalita": "strada",
-  "sosta_confermata": true
+  "sosta_confermata": true,
+  "foto_id": "foto-esempio"
 }
 ```
 
-Nel secondo esempio `sosta_confermata` rappresenta una dichiarazione del cliente. Il server recupera la posizione dell’auto e gli altri segnali. Nella modalità stazione, la richiesta indica il punto scelto. Stabiliremo come esprimere a parte la prova di connessione ricevuta dal dispositivo.
+Nel secondo esempio `sosta_confermata` rappresenta una dichiarazione del cliente. Il server recupera la posizione dell’auto e gli altri segnali e verifica che `foto_id` appartenga al tentativo di riconsegna. Nella modalità stazione, la richiesta indica il punto scelto. Stabiliremo come esprimere a parte la prova di connessione ricevuta dal dispositivo.
 
 | Esito | Risposta da progettare | Cosa mostra React |
 | --- | --- | --- |
 | Verifica in corso | Tentativo identificabile, se il riscontro arriva in modo asincrono | Stato di attesa e possibilità di recuperare l’esito dopo un ricaricamento |
 | Chiusura confermata | Esito con luogo, modalità, importo, bonus ed eventuale saldo da regolare secondo la politica concordata | Riepilogo e accesso alla ricevuta |
-| Verifica fallita | Motivo distinguibile: area, punto, compatibilità, posizione indisponibile oppure riscontro incoerente | Indicazione concreta e alternative disponibili |
+| Verifica fallita | Motivo distinguibile, per esempio area esclusa, punto incompatibile, posizione indisponibile, riscontro incoerente o foto mancante | Indicazione concreta e alternative disponibili |
 | Richiesta o evento già elaborati | Esito già registrato oppure meccanismo documentato per consultarlo | Il cliente ritrova il riepilogo senza un altro addebito |
 
 **Perché separare i ruoli:** Pydantic valida la forma dell’input, per esempio che un punto abbia tre campi interi. Le regole del backend verificano i dati effettivi, per esempio se quel punto è compatibile. PostgreSQL conserva il risultato e garantisce i vincoli tra righe. React rappresenta la risposta e permette di agire; l’interfaccia non decide autonomamente che il veicolo è stato agganciato o che lo sconto è dovuto.
@@ -139,12 +149,13 @@ Nel secondo esempio `sosta_confermata` rappresenta una dichiarazione del cliente
 flowchart TD
     A[Il cliente chiede di terminare] --> B{Modalità di riconsegna}
     B -->|Stazione| C[Verifica del collegamento a quel punto]
-    B -->|Strada| D[Verifica della sosta nell'area ammessa]
+    B -->|Strada| D[Verifica del perimetro, del veicolo e della ricezione della foto]
     C --> E{Conferma valida?}
     D --> E
     E -->|Sì| F[Registra esito, collocazione e importo una sola volta]
     E -->|In attesa o non valida| G[Mostra lo stato della verifica oppure un'alternativa]
     F --> H[Riepilogo e ricevuta]
+    F -->|Strada| I[Revisione successiva della foto]
 ```
 
 Una volta ricevuta una conferma idonea, progettare la transazione che registra la fine corsa, la collocazione, l’occupazione quando c’è uno slot, il costo, saldo e ricevuta. Le chiamate esterne e l’attesa dei dispositivi si gestiscono prima di eseguire la transazione finale. Il backend rivalida, al momento della scrittura, le informazioni che possono cambiare. In caso di esito incerto deve poter recuperare il risultato senza riaddebitare il cliente.
@@ -165,7 +176,7 @@ La decisione sul **saldo insufficiente dopo una restituzione fisica valida** rim
 | --- | --- | --- | --- |
 | 1. Luoghi | Ritiro e riconsegna funzionano in entrambi i tipi di luogo | Le tre chiavi dello slot sono obbligatorie | Contratto dei luoghi e migrazione con storico preservato, verificati su un database isolato |
 | 2. Dati locali | Rendere provabili i due percorsi | C’è già un veicolo DEMO in stazione | Preparare area fittizia, parcheggio e riscontri simulati per stazione e strada |
-| 3. Fine corsa | Accettare una restituzione verificata e conservarne l’esito | La chiusura usa solo i riferimenti allo slot | Definire prova di connessione, prova di sosta, riconciliazione e transazione finale |
+| 3. Fine corsa | Accettare una restituzione verificata e conservarne l’esito | La chiusura usa solo i riferimenti allo slot | Definire prova di connessione, posizione, ricezione della foto, riconciliazione e transazione finale. La revisione della foto segue la chiusura |
 | 4. Prezzo e storico | Mostrare bonus, corporate e totale coerenti | Le ricevute usano la tariffazione attuale | Progettare importi registrati, arrotondamenti e breakdown. Verificare stazione contro strada a parità di corsa |
 | 5. Ritiro successivo | Ritrovare e prendere l’auto dove è parcheggiata | La lista dei mezzi non espone il luogo di ritiro effettivo | Leggere una posizione corrente verificata e completare l’avvio da entrambi i luoghi |
 | 6. Schermate | Scegliere, confermare e recuperare l’esito | Manca il percorso React per il noleggio | Esplora, mappa della corsa, restituzione, riepilogo e accesso dal Profilo |

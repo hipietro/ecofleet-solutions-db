@@ -1,7 +1,8 @@
 <!--
 File overview
 Purpose: Define the customer and fleet workflows for hybrid electric-car rentals.
-Responsibilities: Explain return modes, user-facing rules, the station bonus and acceptance scenarios.
+Responsibilities: Explain return modes, parking photo review, user-facing rules, the station bonus
+  and acceptance scenarios.
 Connections: The technical design translates these rules into PostgreSQL, FastAPI and React changes.
 -->
 
@@ -22,12 +23,13 @@ Il percorso funziona in entrambe le direzioni. Dopo una riconsegna in strada, il
 | Tema | Direzione |
 | --- | --- |
 | Riconsegna delle auto | Due modalità: in stazione con conferma del collegamento oppure in strada in un luogo ammesso |
+| Controllo della sosta in strada | Foto dell’auto nel posto in cui viene lasciata. Lo staff valuta i casi dubbi e decide eventuali conseguenze. L’IA può segnalare casi da rivedere |
 | Ritiro delle auto | Stazione o strada, secondo la posizione corrente confermata dell’auto |
 | Incentivo | Iniziamo con un bonus del 10% in stazione. In strada il bonus di riconsegna è zero |
 | Simulazione | In sviluppo il backend può simulare il collegamento della colonnina e le informazioni fisiche del mezzo. In produzione queste informazioni richiedono fonti effettive |
 | Mappa durante la corsa | Mostra la posizione del veicolo e del telefono, le possibili stazioni con i singoli slot e le aree in cui il servizio consente la riconsegna in strada |
 | Altri mezzi | L’estensione a furgoni, scooter e bici si decide per categoria dopo aver definito le relative condizioni |
-| Decisioni ancora aperte | Aree effettive e regole di sosta, soglie e fonte della telemetria, assistenza quando manca la conferma, politica di saldo insufficiente, condizioni commerciali definitive |
+| Decisioni ancora aperte | Aree effettive e regole di sosta, soglie e fonte della telemetria, assistenza quando manca la conferma, politica di saldo insufficiente, trattamento delle violazioni ripetute e condizioni commerciali definitive |
 
 ## 2. Le parole che useremo
 
@@ -73,12 +75,20 @@ La regola iniziale suggerita è premiare il collegamento confermato a un punto i
 
 ## 6. Riconsegna in strada
 
+La mappa delimita le zone in cui EcoFleet offre il servizio. All’interno di una zona, la persona cerca un posto adatto e controlla la segnaletica sul posto. Può utilizzare anche un parcheggio che EcoFleet vede per la prima volta.
+
 1. Il cliente sceglie **Consegna in strada** e vede se si trova in un’area ammessa, le condizioni della sosta e il prezzo applicabile.
 2. Propongo di usare una posizione recente e sufficientemente precisa del **veicolo** per controllare l’area. Dove il punto è vicino a un confine, il sistema può richiedere un segnale migliore o assistenza. Il telefono guida l’utente.
-3. L’auto deve risultare ferma e chiusa. Il cliente conferma di aver parcheggiato in un posto idoneo. Un’area ammessa indica che il servizio accetta quella zona e il cliente deve comunque verificare le condizioni del singolo posto. La mappa può mostrare le esclusioni che conosciamo.
-4. Il backend conferma la chiusura e registra le coordinate del parcheggio. Lo storico mostra la riconsegna in strada. L’auto compare per un nuovo ritiro quando è effettivamente noleggiabile.
+3. L’auto deve risultare ferma e chiusa. Il cliente dichiara di aver parcheggiato in un posto idoneo e scatta una foto che mostri l’auto e il contesto della sosta, includendo segnaletica e delimitazioni quando visibili.
+4. Quando il backend ha ricevuto la foto e verificato i requisiti di chiusura, registra la fine del noleggio e le coordinate. Lo storico mostra la riconsegna in strada. L’auto compare per un nuovo ritiro quando è effettivamente noleggiabile.
 
-Se la posizione è assente o il parcheggio non è ammesso, l’app spiega cosa manca e indica una zona alternativa, una stazione o l’assistenza. Al cliente serve un esito chiaro, specialmente se ha già chiuso l’auto e l’app perde la connessione. Al rientro deve poter controllare se il noleggio è finito senza ripetere un addebito.
+### Revisione della foto
+
+La proposta per la prima versione è far valutare le foto allo staff dopo la chiusura, con il tempo di noleggio già fermo. Più avanti l’IA può dare priorità alle foto dubbie, per esempio quando il veicolo sembra ostruire un accesso. Una foto può lasciare la segnaletica fuori inquadratura o mostrare un contesto ambiguo. Lo staff può registrare un esito inconcludente e gestire eventuali problemi urgenti che richiedono di spostare l’auto.
+
+Se lo staff conferma un problema, può inviare un avvertimento motivato. Per violazioni ripetute confermate, si può valutare una conseguenza contrattuale comunicata al cliente con la motivazione e la possibilità di contestarla. Soglie, importi e modalità di contestazione restano decisioni di prodotto. Ogni provvedimento richiede una decisione umana.
+
+Se la posizione è assente o la zona non è ammessa, l’app spiega cosa manca e indica una zona alternativa, una stazione o l’assistenza. Se l’invio della foto fallisce, l’app consente di riprovare o chiedere assistenza. Al cliente serve un esito chiaro, specialmente se ha già chiuso l’auto e l’app perde la connessione. Al rientro deve poter controllare se il noleggio è finito senza ripetere un addebito.
 
 ## 7. Come presentare il prezzo
 
@@ -115,7 +125,9 @@ La posizione usata per recuperare un veicolo è la posizione di parcheggio confe
 | Caso | Risultato osservabile |
 | --- | --- |
 | Ritiro in stazione e riconsegna in un’altra | Il punto di partenza si libera, quello di arrivo riceve esattamente l’auto collegata e compare il bonus |
-| Riconsegna in strada in area ammessa | La corsa si chiude al prezzo applicabile e l’auto noleggiabile compare nel luogo di sosta |
+| Riconsegna in strada in area ammessa con foto ricevuta | La corsa si chiude al prezzo applicabile, la foto è disponibile per la revisione e l’auto noleggiabile compare nel luogo di sosta |
+| Foto ambigua durante la revisione | Lo staff può registrare l’esito come inconcludente. Il caso rimane escluso dal conteggio delle violazioni confermate |
+| Problema di sosta confermato | Il gestore registra la decisione e il motivo. Le eventuali conseguenze per violazioni ripetute seguono le condizioni concordate |
 | Ritiro dell’auto lasciata in strada | Il nuovo cliente parte dalla posizione corrente e nello storico compare una partenza in strada |
 | Chiusura immediata con auto rimasta ferma | La restituzione valida conclude la corsa con 0 km e con il solo costo di sblocco |
 | Punto pieno, guasto, incompatibile o con conferma di un altro mezzo | L’app spiega il motivo e offre alternative applicabili |

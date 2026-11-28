@@ -1,7 +1,7 @@
 # File overview
 # Purpose: Define rental request and response contracts.
-# Responsibilities: Validate start/stop inputs and describe completion totals and history with
-#   nested vehicle details.
+# Responsibilities: Accept a vehicle-only start or legacy station fields, validate return inputs
+#   and describe completion totals and history with nested vehicle details.
 # Connections: Used by api/routes/rentals; imports schemas/fleet; Dashboard consumes the history
 #   response.
 
@@ -12,12 +12,12 @@ from pydantic import BaseModel, Field
 from backend.app.schemas.fleet import VehicleResponse
 
 
-# --- Start input: selected vehicle and the composite identity of its departure access point. ---
+# --- Start input: vehicle ID and an optional legacy station reference. ---
 class RentalStartRequest(BaseModel):
     veicolo: int=Field(..., description="ID of the vehicle to rent")
-    hubinizio: int = Field(..., description="Starting Hub ID")
-    stazioneinizio: int = Field(..., description="Starting Station ID")
-    puntoinizio: int = Field(..., description="Starting Access Point ID")
+    hubinizio: int | None = Field(default=None, description="Legacy pickup Hub ID")
+    stazioneinizio: int | None = Field(default=None, description="Legacy pickup Station ID")
+    puntoinizio: int | None= Field(default=None, description="Legacy pickup Access Point ID")
 
 
 # --- Start output: created rental identifier, vehicle, timestamp and confirmation message. ---

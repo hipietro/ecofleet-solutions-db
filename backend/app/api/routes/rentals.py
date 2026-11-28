@@ -1,7 +1,7 @@
 # File overview
-# Purpose: Manage rental start, completion and the authenticated rental history.
-# Responsibilities: Coordinate eligibility checks and atomic rental, wallet, vehicle and
-#   current parking changes.
+# Purpose: Manage station and street pickups, station returns and authenticated rental history.
+# Responsibilities: Resolve the pickup location, check eligibility and coordinate atomic rental,
+#   wallet, vehicle and current parking changes.
 # Connections: Uses schemas/rentals and api/dependencies; fleet routes read PosizioneParcheggio;
 #   PostgreSQL triggers own pricing, mileage and receipts; Dashboard reads history.
 
@@ -70,24 +70,32 @@ def start_rental(request: schemas.RentalStartRequest, current_user: dict = Depen
             if not batteria or batteria["percentualebatteria"] < 15:
                 raise HTTPException(status_code=400, detail="Batteria insufficiente o non disponibile: richiesto almeno il 15%.")
 
-            #Remove the recorded parking position as part of the rental transaction.
+            # Require a complete station reference when a legacy client supplies one.
+            punto_richiesto = (request.hubinizio, request.stazioneinizio, request.puntoinizio)
+            punto_specificato = punto_richiesto != (None, None, None)
+            if punto_specificato and None in punto_richiesto:
+                raise HTTPException(status_code=422, detail="Indica hub, stazione e punto di ritiro insieme.")
+
+            # Read and release the current parking position within the rental transaction.
             cur.execute("""
                 DELETE FROM PosizioneParcheggio
                 WHERE veicolo = %s
-                RETURNING codicehub, numerostazione, numeropunto;
+                RETURNING codicehub, numerostazione, numeropunto, latitudine, longitudine;
             """, (request.veicolo,))
             posizione = cur.fetchone()
-            punto_richiesto= (request.hubinizio, request.stazioneinizio, request.puntoinizio)
 
-            if posizione is not None: 
-                punto_registrato = (
+            # Prefer the recorded pickup location and support existing station clients.
+            punto_inizio = punto_richiesto
+            coordinate_inizio = (None, None)
+            if posizione is not None:
+                punto_inizio = (
                     posizione["codicehub"], posizione["numerostazione"], posizione["numeropunto"]
                 )
-                if punto_registrato != punto_richiesto:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="Il veicolo non si trova al punto di ritiro indicato.",
-                    )
+                coordinate_inizio = (posizione["latitudine"], posizione["longitudine"])
+                if punto_specificato and punto_inizio != punto_richiesto:
+                    raise HTTPException(status_code=409, detail="Il veicolo non si trova al punto di ritiro indicato.")
+            elif not punto_specificato:
+                raise HTTPException(status_code=409, detail="La posizione di ritiro del veicolo non è disponibile.")
 
             # 4. Action: Lock vehicle status
             cur.execute("""
@@ -99,10 +107,13 @@ def start_rental(request: schemas.RentalStartRequest, current_user: dict = Depen
             # 5. Action: Create active rental record
             try:
                 cur.execute("""
-                    INSERT INTO Noleggio (cliente, veicolo, dataorainizio, hubinizio, stazioneinizio, puntoinizio)
-                    VALUES (%s, %s, CURRENT_TIMESTAMP(0), %s, %s, %s)
+                    INSERT INTO Noleggio (
+                        cliente, veicolo, dataorainizio, hubinizio, stazioneinizio, puntoinizio,
+                        latitudine_inizio, longitudine_inizio
+                    )
+                    VALUES (%s, %s, CURRENT_TIMESTAMP(0), %s, %s, %s, %s, %s)
                     RETURNING codicenoleggio, dataorainizio;
-                """, (current_user["cf"], request.veicolo, request.hubinizio, request.stazioneinizio, request.puntoinizio))
+                """, (current_user["cf"], request.veicolo, *punto_inizio, *coordinate_inizio))
                 
                 nuovo_noleggio = cur.fetchone()
                 conn.commit()

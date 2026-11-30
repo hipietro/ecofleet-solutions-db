@@ -1,16 +1,16 @@
 /**
  * File overview
- * Purpose: Display the details of a vehicle selected from Fleet.
- * Responsibilities: Load vehicle data when the URL identifier changes, handle loading, missing
- *   vehicles and request errors, cancel obsolete requests and render identity, status, mileage
- *   and hourly pricing.
+ * Purpose: Display vehicle details and start an authenticated rental from the selected vehicle.
+ * Responsibilities: Load details when the URL changes, cancel obsolete detail requests, show
+ *   pricing and availability, and handle rental submission progress and feedback.
  * Connections: App registers the dynamic route; Fleet generates vehicle-specific links;
  *   routes/paths supplies navigation paths; config/api supplies the API base URL; types/fleet
- *   describes the response from the backend fleet detail endpoint.
+ *   describes the fleet response; the rentals router resolves the pickup location, and Dashboard
+ *   displays the rental after a successful start.
  */
 
 //---Imports and navigation dependencies ---
-import {Link, useParams} from 'react-router-dom'
+import {Link, useNavigate, useParams} from 'react-router-dom'
 import {ROUTES} from '../routes/paths'
 import { useEffect, useState } from 'react'
 import { API_BASE_URL } from '../config/api'
@@ -25,6 +25,11 @@ export default function VehicleDetails(){
     const [vehicle, setVehicle] = useState<Vehicle | null>(null)
     const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState('')
+
+    //rental state: track submission progress and feedback---
+    const navigate=useNavigate()
+    const [isStarting, setIsStarting] = useState(false)
+    const [startError, setStartError] =useState('')
 
     //---vehicle details: load details whenever the URL identifier changes. ---
     useEffect(()=> {
@@ -77,6 +82,55 @@ export default function VehicleDetails(){
         return () => controller.abort()
     }, [seriale]) // -[seriale] react repeats the effect if the vehicle changes in the URL. the cleanup ends the previous request
 
+    //rental start: authenticate the request and open the rental history after success--
+    const handleStartRental=async() => {
+        if(!vehicle || isStarting) return
+
+        const token = localStorage.getItem('token')
+        if (!token){
+            navigate(ROUTES.LOGIN)
+            return
+        }
+
+        setIsStarting(true)
+        setStartError('')
+
+        try{
+            const response = await fetch(`${API_BASE_URL}/api/rentals/start`,{
+                method: 'POST',
+                headers:{
+                    Authorization: `Bearer ${token}`,
+                    'Content-type': 'application/json',
+                },
+                body: JSON.stringify({veicolo: vehicle.serialeveicolo}),
+            })
+
+            //Clear expired credentials before returning to login.
+            if(response.status===401){
+                localStorage.removeItem('token')
+                navigate(ROUTES.LOGIN)
+                return
+            }
+
+            //display the backend's business-rule message when the start is rejected.
+            if(!response.ok){
+                const data: {detail?: unknown} = await response.json()
+                setStartError(
+                    typeof data.detail === 'string'
+                        ? data.detail
+                        : 'Impossibile avviare il noleggio.',
+                )
+                return
+            }
+
+            navigate(ROUTES.DASHBOARD)
+        }catch{
+            //A lost response can follow a successfull start, so check history before retrying
+            setStartError('Esito da verificare. Controlla i tuoi noleggi prima di riprovare.')
+        }finally{
+            setIsStarting(false)
+        }
+    }
 
     // --- Page rendering: show navigation, request feedback and the loaded vehicle details. ---
     return(
@@ -135,6 +189,29 @@ export default function VehicleDetails(){
                             currency: 'EUR',
                         })}/ora
                     </p>
+
+                    {/* Rental action: show the unlock fee and prevent repeated clicks while waiting. */}
+                    <p className='mt-4 text-sm text-slate-600'>
+                        Sblocco 1 € e utilizzo conteggiato al minuto iniziato.
+                    </p>
+                    <button
+                        type='button'
+                        onClick={handleStartRental}
+                        disabled={isStarting || vehicle.statooperativo !== 'Disponibile'}
+                        className='mt-3 w-full rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50'
+                    >
+                        {isStarting ? 'Avvio in corso...' : 'Avvia noleggio'}
+                    </button>
+
+                    {/* Start feedback: preserve vehicle details and provide access to rental history. */}
+                    {startError && (
+                        <p role='alert' className='mt-3 text-red-600'>
+                            {startError}{' '}
+                            <Link to={ROUTES.DASHBOARD} className='underline'>
+                                Controlla i tuoi noleggi
+                            </Link>
+                        </p>
+                    )}
                 </article>
             )}
         </main>

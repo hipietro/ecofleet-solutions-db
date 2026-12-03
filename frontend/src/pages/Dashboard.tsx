@@ -1,17 +1,18 @@
 /**
  * File overview
- * Purpose: Display the authenticated customer rental history.
+ * Purpose: Display customer rentals and prepare a station return for the active rental.
  * Responsibilities: Read the token, fetch personal rentals, handle expired sessions, render
  *   rental status, start/end timestamps, final costs and nested vehicle information, and expose
- *   logout, fleet navigation and profile navigation.
+ *   logout, navigation and station selection for the active rental.
  * Connections: Uses config/api, routes/paths and types/fleet; calls the backend rentals router
- *   for customer history and current battery data, and links to Login, Fleet and Profile.
+ *   for history and current battery data, calls the fleet station endpoint for return choices,
+ *   and links to Login, Fleet and Profile.
  */
 
 // --- Imports and cross-module dependencies ---
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Rental } from '../types/fleet'
+import type { Rental, ChargingStation } from '../types/fleet'
 import {ROUTES} from '../routes/paths'
 import { API_BASE_URL } from '../config/api'
 
@@ -23,6 +24,12 @@ export default function Dashboard() {
   const [rentals, setRentals] = useState<Rental[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+
+  // --- Return-station selection: store stations, selection and request feedback. ---
+  const [returnStations, setReturnStations] = useState<ChargingStation[] | null>(null)
+  const [selectedStation, setSelectedStation] = useState('')
+  const [isLoadingStations, setIsLoadingStations] = useState(false)
+  const [stationsError, setStationsError] = useState('')
 
   // --- History effect: react to token changes and load only the current customer rentals. ---
   useEffect(() => {
@@ -68,6 +75,28 @@ export default function Dashboard() {
 
     fetchRentals()
   }, [token, navigate])
+
+    // --- Station request: load stations when the customer opens the return selector. ---
+  const loadReturnStations = async () => {
+    if (isLoadingStations) return
+
+    setIsLoadingStations(true)
+    setStationsError('')
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/fleet/stations`)
+      if (!response.ok) {
+        throw new Error('Impossibile caricare le stazioni.')
+      }
+
+      const data: ChargingStation[] = await response.json()
+      setReturnStations(data)
+    } catch {
+      setStationsError('Impossibile caricare le stazioni. Riprova.')
+    } finally {
+      setIsLoadingStations(false)
+    }
+  }
 
   // --- Logout action: remove local credentials and navigate using the shared login path. ---
   const handleLogout = () => {
@@ -121,6 +150,50 @@ export default function Dashboard() {
         {!isLoading && rentals.map((rental) => (
           <div key={rental.codicenoleggio} className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
             <div className="flex justify-between items-start mb-2">
+              {/* Return selection: expose the station list only for the active rental. */}
+              {rental.stato === 'attivo' && (
+                <section className='mt-4 border-t border-slate-100 pt-4'>
+                  <button
+                    type='button'
+                    onClick={loadReturnStations}
+                    disabled={isLoadingStations}
+                    className='rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white disabled:opacity-50'
+                  >
+                    {isLoadingStations ? 'Caricamento stazioni...' : 'Scegli stazione di riconsegna'}
+                  </button>
+
+                  {stationsError && (
+                    <p role='alert' className='mt-3 text-red-600'>{stationsError}</p>
+                  )}
+
+                  {returnStations && (
+                    <div className='mt-3'>
+                      <label htmlFor='return-station' className='block font-medium text-slate-700'>
+                        Stazione di riconsegna
+                      </label>
+                      <select
+                        id='return-station'
+                        value={selectedStation}
+                        onChange={(event) => setSelectedStation(event.target.value)}
+                        className='mt-2 w-full rounded-xl border border-slate-300 bg-white p-3'
+                      >
+                        <option value=''>Scegli una stazione</option>
+                        {returnStations.map((station) => (
+                          <option
+                            key={`${station.codicehub}/${station.numerostazione}`}
+                            value={`${station.codicehub}/${station.numerostazione}`}
+                          >
+                            {station.citta} — {station.nome ?? `Stazione ${station.numerostazione}`}
+                          </option>
+                        ))}
+                      </select>
+                      {returnStations.length === 0 && (
+                        <p className='mt-2 text-slate-500'>Nessuna stazione trovata.</p>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
               <div>
                 <h3 className="font-bold text-slate-800">
                   {rental.veicolo_dettagli?.marca} {rental.veicolo_dettagli?.modello}

@@ -3,16 +3,17 @@
  * Purpose: Display customer rentals and prepare a station return for the active rental.
  * Responsibilities: Read the token, fetch personal rentals, handle expired sessions, render
  *   rental status, start/end timestamps, final costs and nested vehicle information, and expose
- *   logout, navigation and station selection for the active rental.
+ *   logout, navigation and station/access-point selection for the active rental. Cancel stale
+ *   point requests and list points with confirmed free occupancy and technical operability.
  * Connections: Uses config/api, routes/paths and types/fleet; calls the backend rentals router
- *   for history and current battery data, calls the fleet station endpoint for return choices,
+ *   for history and current battery data, calls fleet station and access-point endpoints,
  *   and links to Login, Fleet and Profile.
  */
 
 // --- Imports and cross-module dependencies ---
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Rental, ChargingStation } from '../types/fleet'
+import type { Rental, ChargingStation, ChargingAccessPoint } from '../types/fleet'
 import {ROUTES} from '../routes/paths'
 import { API_BASE_URL } from '../config/api'
 
@@ -30,6 +31,11 @@ export default function Dashboard() {
   const [selectedStation, setSelectedStation] = useState('')
   const [isLoadingStations, setIsLoadingStations] = useState(false)
   const [stationsError, setStationsError] = useState('')
+
+  // --- Access-point state: null marks a list that has not finished loading. ---
+  const [accessPoints, setAccessPoints] = useState<ChargingAccessPoint[] | null>(null)
+  const [selectedPoint, setSelectedPoint] = useState('')
+  const [pointsError, setPointsError] = useState('')
 
   // --- History effect: react to token changes and load only the current customer rentals. ---
   useEffect(() => {
@@ -76,7 +82,7 @@ export default function Dashboard() {
     fetchRentals()
   }, [token, navigate])
 
-    // --- Station request: load stations when the customer opens the return selector. ---
+  // --- Station request: load stations when the customer opens the return selector. ---
   const loadReturnStations = async () => {
     if (isLoadingStations) return
 
@@ -97,6 +103,37 @@ export default function Dashboard() {
       setIsLoadingStations(false)
     }
   }
+
+  // --- Access-point effect: load the selected station and cancel obsolete requests. ---
+  useEffect(() => {
+    if (!selectedStation) return
+    const controller = new AbortController()
+
+    const fetchAccessPoints = async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/api/fleet/stations/${selectedStation}/access-points`,
+          { signal: controller.signal },
+        )
+        if (!response.ok) throw new Error('Unable to load access points')
+
+        const data: ChargingAccessPoint[] = await response.json()
+        if (!controller.signal.aborted) setAccessPoints(data)
+      } catch {
+        if (!controller.signal.aborted) {
+          setPointsError('Impossibile caricare i punti. Seleziona nuovamente la stazione per riprovare.')
+        }
+      }
+    }
+
+    fetchAccessPoints()
+    return () => controller.abort()
+  }, [selectedStation])
+
+  // --- Return candidates: retain points with confirmed free occupancy and operability. ---
+  const freePoints = (accessPoints ?? []).filter(
+    (point) => point.stato_occupazione === 'libero' && point.operativo === true,
+  )
 
   // --- Logout action: remove local credentials and navigate using the shared login path. ---
   const handleLogout = () => {
@@ -150,50 +187,6 @@ export default function Dashboard() {
         {!isLoading && rentals.map((rental) => (
           <div key={rental.codicenoleggio} className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
             <div className="flex justify-between items-start mb-2">
-              {/* Return selection: expose the station list only for the active rental. */}
-              {rental.stato === 'attivo' && (
-                <section className='mt-4 border-t border-slate-100 pt-4'>
-                  <button
-                    type='button'
-                    onClick={loadReturnStations}
-                    disabled={isLoadingStations}
-                    className='rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white disabled:opacity-50'
-                  >
-                    {isLoadingStations ? 'Caricamento stazioni...' : 'Scegli stazione di riconsegna'}
-                  </button>
-
-                  {stationsError && (
-                    <p role='alert' className='mt-3 text-red-600'>{stationsError}</p>
-                  )}
-
-                  {returnStations && (
-                    <div className='mt-3'>
-                      <label htmlFor='return-station' className='block font-medium text-slate-700'>
-                        Stazione di riconsegna
-                      </label>
-                      <select
-                        id='return-station'
-                        value={selectedStation}
-                        onChange={(event) => setSelectedStation(event.target.value)}
-                        className='mt-2 w-full rounded-xl border border-slate-300 bg-white p-3'
-                      >
-                        <option value=''>Scegli una stazione</option>
-                        {returnStations.map((station) => (
-                          <option
-                            key={`${station.codicehub}/${station.numerostazione}`}
-                            value={`${station.codicehub}/${station.numerostazione}`}
-                          >
-                            {station.citta} — {station.nome ?? `Stazione ${station.numerostazione}`}
-                          </option>
-                        ))}
-                      </select>
-                      {returnStations.length === 0 && (
-                        <p className='mt-2 text-slate-500'>Nessuna stazione trovata.</p>
-                      )}
-                    </div>
-                  )}
-                </section>
-              )}
               <div>
                 <h3 className="font-bold text-slate-800">
                   {rental.veicolo_dettagli?.marca} {rental.veicolo_dettagli?.modello}
@@ -241,6 +234,94 @@ export default function Dashboard() {
               </p>
           
             </div>
+
+            {/* Return selection: choose a station and a free operational point for the active rental. */}
+            {rental.stato === 'attivo' && (
+              <section className='mt-4 border-t border-slate-100 pt-4'>
+                <button
+                  type='button'
+                  onClick={loadReturnStations}
+                  disabled={isLoadingStations}
+                  className='rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white disabled:opacity-50'
+                >
+                  {isLoadingStations ? 'Caricamento stazioni...' : 'Scegli stazione di riconsegna'}
+                </button>
+
+                {stationsError && (
+                  <p role='alert' className='mt-3 text-red-600'>{stationsError}</p>
+                )}
+
+                {returnStations && (
+                  <div className='mt-3'>
+                    <label htmlFor='return-station' className='block font-medium text-slate-700'>
+                      Stazione di riconsegna
+                    </label>
+                    <select
+                      id='return-station'
+                      value={selectedStation}
+                      onChange={(event) => {
+                        setSelectedStation(event.target.value)
+                        setSelectedPoint('')
+                        setAccessPoints(null)
+                        setPointsError('')
+                      }}
+                      className='mt-2 w-full rounded-xl border border-slate-300 bg-white p-3'
+                    >
+                      <option value=''>Scegli una stazione</option>
+                      {returnStations.map((station) => (
+                        <option
+                          key={`${station.codicehub}/${station.numerostazione}`}
+                          value={`${station.codicehub}/${station.numerostazione}`}
+                        >
+                          {station.citta} — {station.nome ?? `Stazione ${station.numerostazione}`}
+                        </option>
+                      ))}
+                    </select>
+                    {returnStations.length === 0 && (
+                      <p className='mt-2 text-slate-500'>Nessuna stazione trovata.</p>
+                    )}
+
+                    {/* Access-point selection: show loading, request errors and free operational points. */}
+                    {selectedStation && (
+                      <div className='mt-4'>
+                        {pointsError && (
+                          <p role='alert' className='text-red-600'>{pointsError}</p>
+                        )}
+                        {accessPoints === null && !pointsError && (
+                          <p className='text-slate-500'>Caricamento punti...</p>
+                        )}
+                        {accessPoints !== null && (
+                          <>
+                            <label htmlFor='return-point' className='block font-medium text-slate-700'>
+                              Punto di riconsegna
+                            </label>
+                            <select
+                              id='return-point'
+                              value={selectedPoint}
+                              onChange={(event) => setSelectedPoint(event.target.value)}
+                              disabled={freePoints.length === 0}
+                              className='mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 disabled:opacity-50'
+                            >
+                              <option value=''>Scegli un punto libero</option>
+                              {freePoints.map((point) => (
+                                <option key={point.numeropunto} value={point.numeropunto}>
+                                  Punto {point.numeropunto}
+                                </option>
+                              ))}
+                            </select>
+                            {freePoints.length === 0 && (
+                              <p className='mt-2 text-slate-500'>
+                                Nessun punto libero e operativo in questa stazione.
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
           </div>
         ))}
       </main>

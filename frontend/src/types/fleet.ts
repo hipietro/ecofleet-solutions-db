@@ -1,8 +1,8 @@
 /**
  * File overview
- * Purpose: Describe vehicle, rental and charging-station payloads used by React pages.
+ * Purpose: Describe vehicle, rental, charging-station and access-point payloads used by React pages.
  * Responsibilities: Give compile-time types to API data, including nullable details and Decimal
- *   values serialized as strings.
+ *   values serialized as strings, and distinguish unknown slot occupancy and operability.
  * Connections: Mirrors backend/app/schemas/fleet.py and rentals.py; Fleet, VehicleDetails and
  *   Dashboard consume these interfaces.
  */
@@ -40,4 +40,15 @@ export interface ChargingStation {
     indirizzo: string | null;
     latitudine: number | null;
     longitudine: number | null;
+}
+
+// --- Access-point contract: preserve unknown occupancy and technical operability. ---
+export interface ChargingAccessPoint {
+    codicehub: number;
+    numerostazione: number;
+    numeropunto: number;
+    tipoconnettore: string;
+    veicolo: number | null;
+    stato_occupazione: 'non_verificato' | 'libero' | 'occupato';
+    operativo: boolean | null;
 }

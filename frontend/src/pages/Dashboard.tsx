@@ -1,10 +1,11 @@
 /**
  * File overview
- * Purpose: Display customer rentals and prepare a station return for the active rental.
+ * Purpose: Display customer rentals and submit a station return for the active rental.
  * Responsibilities: Read the token, fetch personal rentals, handle expired sessions, render
  *   rental status, start/end timestamps, final costs and nested vehicle information, and expose
  *   logout, navigation and station/access-point selection for the active rental. Cancel stale
- *   point requests and list points with confirmed free occupancy and technical operability.
+ *   point requests, list free operational points, collect demo mileage and refresh history after
+ *   the backend confirms completion.
  * Connections: Uses config/api, routes/paths and types/fleet; calls the backend rentals router
  *   for history and current battery data, calls fleet station and access-point endpoints,
  *   and links to Login, Fleet and Profile.
@@ -37,7 +38,14 @@ export default function Dashboard() {
   const [selectedPoint, setSelectedPoint] = useState('')
   const [pointsError, setPointsError] = useState('')
 
-  // --- History effect: react to token changes and load only the current customer rentals. ---
+  // --- Completion state: collect demo mileage, prevent duplicate submissions and refresh history. ---
+  const [kmDriven, setKmDriven] = useState('0')
+  const [isStopping, setIsStopping] = useState(false)
+  const [stopError, setStopError] = useState('')
+  const [stopMessage, setStopMessage] = useState('')
+  const [rentalsRefresh, setRentalsRefresh] = useState(0)
+
+  // --- History effect: reload authenticated rentals when the session or completion refresh changes. ---
   useEffect(() => {
     // --- Missing-session branch: return to login before making a protected API request. ---
     if (!token) {
@@ -46,6 +54,8 @@ export default function Dashboard() {
     }
 
     const fetchRentals = async () => {
+      setIsLoading(true)
+      setError('')
       try {
         // --- Authenticated request: send the stored bearer token to the rental-history endpoint. ---
         const response = await fetch(`${API_BASE_URL}/api/rentals/me`, {
@@ -80,7 +90,7 @@ export default function Dashboard() {
     }
 
     fetchRentals()
-  }, [token, navigate])
+  }, [token, navigate, rentalsRefresh])
 
   // --- Station request: load stations when the customer opens the return selector. ---
   const loadReturnStations = async () => {
@@ -135,6 +145,67 @@ export default function Dashboard() {
     (point) => point.stato_occupazione === 'libero' && point.operativo === true,
   )
 
+  // --- Rental completion: submit the selected point and refresh server-owned history after success. ---
+  const handleStopRental = async (rentalId: number) => {
+    if (isStopping || stopMessage) return
+    if (!token) {
+      navigate(ROUTES.LOGIN)
+      return
+    }
+
+    const point = freePoints.find((item) => String(item.numeropunto) === selectedPoint)
+    if (!point) {
+      setStopError('Scegli un punto di riconsegna libero.')
+      return
+    }
+
+    setIsStopping(true)
+    setStopError('')
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/rentals/stop`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          codicenoleggio: rentalId,
+          hubfine: point.codicehub,
+          stazionefine: point.numerostazione,
+          puntofine: point.numeropunto,
+          km_percorsi: Number(kmDriven),
+        }),
+      })
+
+      // Expired sessions return to login without treating the request as a confirmed completion.
+      if (response.status === 401) {
+        localStorage.removeItem('token')
+        navigate(ROUTES.LOGIN)
+        return
+      }
+
+      const data: { detail?: unknown; messaggio?: string } = await response.json()
+      if (!response.ok) {
+        setStopError(
+          typeof data.detail === 'string'
+            ? data.detail
+            : 'Impossibile terminare il noleggio.',
+        )
+        return
+      }
+
+      // Preserve the confirmation while the existing history effect reloads totals and timestamps.
+      setStopMessage(data.messaggio ?? 'Noleggio terminato.')
+      setRentalsRefresh((value) => value + 1)
+    } catch {
+      // A lost response can follow a committed completion; check server history before retrying.
+      setStopError('Esito da verificare. Ricarica la pagina per controllare il noleggio prima di riprovare.')
+    } finally {
+      setIsStopping(false)
+    }
+  }
+
   // --- Logout action: remove local credentials and navigate using the shared login path. ---
   const handleLogout = () => {
     localStorage.removeItem('token')
@@ -174,6 +245,13 @@ export default function Dashboard() {
           <div className="p-4 bg-red-50 text-red-600 rounded-xl mb-4 text-sm">
             {error}
           </div>
+        )}
+
+        {/* Completion confirmation: keep the server message visible while history reloads. */}
+        {stopMessage && (
+          <p role='status' className='mb-4 rounded-xl bg-green-50 p-4 text-green-800'>
+            {stopMessage}
+          </p>
         )}
 
         {/* Empty section: explain that the response contains no rental records. */}
@@ -237,7 +315,7 @@ export default function Dashboard() {
 
             {/* Return selection: choose a station and a free operational point for the active rental. */}
             {rental.stato === 'attivo' && (
-              <section className='mt-4 border-t border-slate-100 pt-4'>
+              <fieldset disabled={isStopping || Boolean(stopMessage)} className='mt-4 border-t border-slate-100 pt-4'>
                 <button
                   type='button'
                   onClick={loadReturnStations}
@@ -318,9 +396,41 @@ export default function Dashboard() {
                         )}
                       </div>
                     )}
+                    {/* Completion form: collect demo mileage and send the rental represented by this card. */}
+                    <form
+                      className='mt-4'
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        handleStopRental(rental.codicenoleggio)
+                      }}
+                    >
+                      <label htmlFor='return-km' className='block font-medium text-slate-700'>
+                        Chilometri percorsi (demo)
+                      </label>
+                      <input
+                        id='return-km'
+                        type='number'
+                        min='0'
+                        step='1'
+                        required
+                        value={kmDriven}
+                        onChange={(event) => setKmDriven(event.target.value)}
+                        className='mt-2 w-full rounded-xl border border-slate-300 p-3'
+                      />
+                      <button
+                        type='submit'
+                        disabled={!selectedPoint}
+                        className='mt-3 w-full rounded-xl bg-red-600 px-4 py-3 font-semibold text-white disabled:opacity-50'
+                      >
+                        {isStopping ? 'Chiusura in corso...' : 'Termina noleggio'}
+                      </button>
+                      {stopError && (
+                        <p role='alert' className='mt-3 text-red-600'>{stopError}</p>
+                      )}
+                    </form>
                   </div>
                 )}
-              </section>
+              </fieldset>
             )}
           </div>
         ))}

@@ -1,6 +1,6 @@
 # File overview
 # Purpose: Describe public vehicle, charging-station and access-point payloads returned by the API.
-# Responsibilities: Declare vehicle details, station locations, access-point occupancy and
+# Responsibilities: Declare vehicle details and connector types, station locations, occupancy and
 #   nullable technical operability, preserving unknown values rather than inventing availability.
 # Connections: api/routes/fleet uses these response models; schemas/rentals reuses VehicleResponse;
 #   frontend/src/types/fleet.ts mirrors the vehicle contract.
@@ -21,6 +21,7 @@ class VehicleResponse(BaseModel):
     kmtotali: int
     costoorario: Decimal = Field(..., description="Hourly rate in EUR")
     livello_batteria: int | None = None
+    tipo_connettore: str | None=None
 
 
 # --- Vehicle detail contract inheriting the same fields used by the public list. ---

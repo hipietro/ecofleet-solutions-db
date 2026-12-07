@@ -4,8 +4,8 @@
  * Responsibilities: Read the token, fetch personal rentals, handle expired sessions, render
  *   rental status, start/end timestamps, final costs and nested vehicle information, and expose
  *   logout, navigation and station/access-point selection for the active rental. Cancel stale
- *   point requests, list free operational points, collect demo mileage and refresh history after
- *   the backend confirms completion.
+ *   point requests, match free operational points to the active vehicle connector, collect demo
+ *   mileage and refresh history after the backend confirms completion.
  * Connections: Uses config/api, routes/paths and types/fleet; calls the backend rentals router
  *   for history and current battery data, calls fleet station and access-point endpoints,
  *   and links to Login, Fleet and Profile.
@@ -140,11 +140,15 @@ export default function Dashboard() {
     return () => controller.abort()
   }, [selectedStation])
 
-  // --- Return candidates: retain points with confirmed free occupancy and operability. ---
-  const freePoints = (accessPoints ?? []).filter(
-    (point) => point.stato_occupazione === 'libero' && point.operativo === true,
-  )
+  // --- Return candidates: match free operational points to the active vehicle's connector ---
+  const activeRental = rentals.find((rental)=> rental.stato === 'attivo')
+  const requiredConnector = activeRental?.veicolo_dettagli?.tipo_connettore
 
+  const freePoints = (accessPoints ?? []).filter(
+    (point) => point.stato_occupazione==='libero'
+      && point.operativo===true
+      && point.tipoconnettore===requiredConnector,
+  )
   // --- Rental completion: submit the selected point and refresh server-owned history after success. ---
   const handleStopRental = async (rentalId: number) => {
     if (isStopping || stopMessage) return
@@ -389,7 +393,7 @@ export default function Dashboard() {
                             </select>
                             {freePoints.length === 0 && (
                               <p className='mt-2 text-slate-500'>
-                                Nessun punto libero e operativo in questa stazione.
+                                Nessun punto libero, operativo e compatibile in questa stazione.
                               </p>
                             )}
                           </>

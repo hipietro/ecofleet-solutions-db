@@ -1,7 +1,7 @@
 # File overview
 # Purpose: Expose public vehicle, charging-station and access-point endpoints.
-# Responsibilities: Filter vehicles, retrieve rates, list station locations and expose recorded
-#   occupancy and technical operability without treating unknown points as available.
+# Responsibilities: Filter vehicles, retrieve rates and connector types, list stations and expose
+#   recorded occupancy and technical operability without treating unknown points as available.
 # Connections: Uses schemas/fleet and db/connection; the React Fleet page consumes the
 #   available-vehicle list and VehicleDetails consumes the individual vehicle response. Station
 #   locations come from migration 002; migrations 003 and 004 supply occupancy and operability.
@@ -27,7 +27,8 @@ def list_vehicles(stato: str |None=None, marca:str|None=None):
             # Use the existing database function because hourly rates belong to vehicle subtype rows.
             query="""
                 SELECT serialeveicolo, marca, modello, targa, statooperativo, kmtotali,
-                       get_costo_orario_veicolo(serialeveicolo) AS costoorario
+                       get_costo_orario_veicolo(serialeveicolo) AS costoorario,
+                       get_tipo_connettore_veicolo(serialeveicolo) AS tipo_connettore
                 FROM Veicolo 
                 WHERE 1=1
             """
@@ -57,7 +58,8 @@ def get_vehicle_by_id(seriale: int):
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT serialeveicolo, marca, modello, targa, statooperativo, kmtotali,
-                       get_costo_orario_veicolo(serialeveicolo) AS costoorario
+                       get_costo_orario_veicolo(serialeveicolo) AS costoorario,
+                       get_tipo_connettore_veicolo(serialeveicolo) AS tipo_connettore
                 FROM Veicolo 
                 WHERE serialeveicolo = %s;
             """, (seriale,))

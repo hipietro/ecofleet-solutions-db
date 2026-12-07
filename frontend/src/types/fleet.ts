@@ -2,7 +2,7 @@
  * File overview
  * Purpose: Describe vehicle, rental, charging-station and access-point payloads used by React pages.
  * Responsibilities: Give compile-time types to API data, including nullable details and Decimal
- *   values serialized as strings, and distinguish unknown slot occupancy and operability.
+ *   values serialized as strings, vehicle connector requirements and unknown slot conditions.
  * Connections: Mirrors backend/app/schemas/fleet.py and rentals.py; Fleet, VehicleDetails and
  *   Dashboard consume these interfaces.
  */
@@ -18,6 +18,7 @@ export interface Vehicle {
     kmtotali: number;
     costoorario: string;
     livello_batteria: number | null;
+    tipo_connettore: string | null;
 }
 
 // --- Rental-history contract: link a rental to its vehicle details and lifecycle timestamps. ---

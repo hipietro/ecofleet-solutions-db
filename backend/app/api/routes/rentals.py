@@ -3,7 +3,8 @@
 # Responsibilities: Resolve the pickup location, check eligibility and coordinate atomic rental,
 #   wallet, vehicle and current parking changes.
 # Connections: Uses schemas/rentals and api/dependencies; fleet routes read PosizioneParcheggio;
-#   PostgreSQL triggers own pricing, mileage and receipts; Dashboard reads history.
+#   PostgreSQL triggers own pricing, mileage and receipts; Dashboard reads history and vehicle
+#   connector requirements for return selection.
 
 # --- Imports and module dependencies ---
 from decimal import Decimal
@@ -252,6 +253,7 @@ def get_my_rentals(current_user: dict = Depends(get_current_user)):
                            'modello', v.modello, 'targa', v.targa,
                            'statooperativo', v.statooperativo, 'kmtotali', v.kmtotali,
                            'costoorario', get_costo_orario_veicolo(v.serialeveicolo),
+                           'tipo_connettore', get_tipo_connettore_veicolo(v.serialeveicolo),
                            'livello_batteria', b.percentualebatteria
                        ) AS veicolo_dettagli
                 FROM Noleggio n

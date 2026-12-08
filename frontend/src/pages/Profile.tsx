@@ -1,11 +1,12 @@
 /**
  * File overview
- * Purpose: Present the authenticated customer's account details and virtual-wallet controls.
+ * Purpose: Present account details, virtual-wallet controls and completed customer journeys.
  * Responsibilities: Load the profile, handle request feedback, redirect rejected sessions to
- *   Login and coordinate virtual top-ups with the server-provided balance.
+ *   Login, coordinate virtual top-ups and load completed journeys on demand.
  * Connections: App registers the page; Dashboard opens it; routes/paths supplies navigation,
  *   config/api supplies the base URL and types/auth describes account and wallet responses
- *   from GET /api/auth/me and POST /api/auth/wallet/topup.
+ *   from GET /api/auth/me and POST /api/auth/wallet/topup; types/fleet describes the personal
+ *   rental history returned by GET /api/rentals/me.
  */
 
 //-- imports and cross-module dependencies--
@@ -14,6 +15,7 @@ import {Link, useNavigate} from 'react-router-dom'
 import { API_BASE_URL } from '../config/api'
 import {ROUTES} from '../routes/paths'
 import type { UserProfile, WalletTopupResponse } from '../types/auth'
+import type { Rental } from '../types/fleet'
 
 export default function Profile(){
     //---session and request state---
@@ -26,6 +28,11 @@ export default function Profile(){
     const [isToppingUp, setIsToppingUp] = useState(false)
     const [topupError, setTopupError] = useState('')//separated from error because a problem during the balance recharge has to let the profile data
     const [topupMessage, setTopupMessage] = useState('')
+
+    //--trip-history: load completed rentals independently from profile and wallet requests
+    const [completedRentals, setCompletedRentals] = useState<Rental[] | null>(null)
+    const [isLoadingHistory, setIsLoadingHistory] = useState(false)
+    const [historyError, setHistoryError] = useState('')
 
     //--- profile effect: load the current account and cancel obsolete requests---
     useEffect(() => {
@@ -127,6 +134,34 @@ export default function Profile(){
         }
     }
 
+    // --- Trip-history request: retrieve personal rentals and retain completed journeys. ---
+    const loadCompletedRentals = async () => {
+        if (!token || isLoadingHistory) return
+
+        setIsLoadingHistory(true)
+        setHistoryError('')
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/api/rentals/me`, {
+                headers: { Authorization: `Bearer ${token}` },
+            })
+
+            if (response.status === 401) {
+                localStorage.removeItem('token')
+                navigate(ROUTES.LOGIN, { replace: true })
+                return
+            }
+            if (!response.ok) throw new Error('Unable to load trip history')
+
+            const data: Rental[] = await response.json()
+            setCompletedRentals(data.filter((rental) => rental.stato === 'completato'))
+        } catch {
+            setHistoryError('Impossibile caricare i viaggi. Riprova.')
+        } finally {
+            setIsLoadingHistory(false)
+        }
+    }
+
     //--- render guard: hide account content during the missing-session redirect---
     if (!token) return null
 
@@ -134,7 +169,7 @@ export default function Profile(){
     return(
         <main className='min-h-screen bg-slate-50 p-6'>
             <Link to={ROUTES.DASHBOARD} className='mb-6 inline-block text-blue-600'>
-                ← I miei noleggi
+                ← Noleggio attivo
             </Link>
 
             <h1 className='text-2xl font-bold text-slate-800'>
@@ -210,6 +245,52 @@ export default function Profile(){
                             {topupMessage}
                         </p>
                     )}
+
+                    {/* Completed journeys: load customer history on demand and display final charges. */}
+                    <h2 className='mt-6 font-semibold text-slate-800'>I miei viaggi</h2>
+                    <button
+                        type='button'
+                        onClick={loadCompletedRentals}
+                        disabled={isLoadingHistory}
+                        className='mt-3 rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white disabled:opacity-50'
+                    >
+                        {isLoadingHistory ? 'Caricamento viaggi...' : 'Mostra i viaggi completati'}
+                    </button>
+
+                    {historyError && (
+                        <p role='alert' className='mt-3 text-red-600'>{historyError}</p>
+                    )}
+
+                    {completedRentals?.length === 0 && (
+                        <p className='mt-3 text-slate-500'>
+                            Non hai ancora completato alcun noleggio.
+                        </p>
+                    )}
+
+                    {completedRentals?.map((rental) => (
+                        <article key={rental.codicenoleggio} className='mt-4 rounded-xl border border-slate-200 p-4'>
+                            <h3 className='font-semibold text-slate-800'>
+                                {rental.veicolo_dettagli?.marca ?? 'Veicolo'} {rental.veicolo_dettagli?.modello}
+                            </h3>
+                            <p className='mt-2 text-sm text-slate-600'>
+                                Targa: {rental.veicolo_dettagli?.targa ?? 'Non disponibile'}
+                            </p>
+                            <p className='mt-2 text-sm text-slate-600'>
+                                Inizio: {new Date(rental.dataorainizio).toLocaleString('it-IT')}
+                            </p>
+                            {rental.dataorafine && (
+                                <p className='mt-1 text-sm text-slate-600'>
+                                    Fine: {new Date(rental.dataorafine).toLocaleString('it-IT')}
+                                </p>
+                            )}
+                            <p className='mt-2 font-semibold text-blue-600'>
+                                Totale: {rental.costo_totale != null
+                                    ? Number(rental.costo_totale).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
+                                    : 'Non disponibile'}
+                            </p>
+                        </article>
+                    ))}
+
                 </section>
             )}
         </main>

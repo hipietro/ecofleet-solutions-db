@@ -1,7 +1,7 @@
 /**
  * File overview
- * Purpose: Display customer rentals and submit a station return for the active rental.
- * Responsibilities: Read the token, fetch personal rentals, handle expired sessions, render
+ * Purpose: Display the active customer rental and submit its station return.
+ * Responsibilities: Read the token, fetch personal rentals, display the active journey, render
  *   rental status, start/end timestamps, final costs and nested vehicle information, and expose
  *   logout, navigation and station/access-point selection for the active rental. Cancel stale
  *   point requests, match free operational points to the active vehicle connector, collect demo
@@ -45,7 +45,7 @@ export default function Dashboard() {
   const [stopMessage, setStopMessage] = useState('')
   const [rentalsRefresh, setRentalsRefresh] = useState(0)
 
-  // --- History effect: reload authenticated rentals when the session or completion refresh changes. ---
+  // --- Rental effect: reload authenticated rentals after session changes or completion. ---
   useEffect(() => {
     // --- Missing-session branch: return to login before making a protected API request. ---
     if (!token) {
@@ -233,9 +233,9 @@ export default function Dashboard() {
         </button>
       </header>
 
-      {/* Rental-history content: request feedback, empty state and individual rental cards. */}
+      {/* Active-rental content: request feedback, empty state and current journey controls. */}
       <main className="flex-1 p-4 pb-24">
-        <h2 className="text-2xl font-semibold text-slate-800 mb-4">I Miei Noleggi</h2>
+        <h2 className="text-2xl font-semibold text-slate-800 mb-4">Noleggio Attivo</h2>
 
         {/* Loading section: keep progress feedback visible while the history request is pending. */}
         {isLoading && (
@@ -258,15 +258,17 @@ export default function Dashboard() {
           </p>
         )}
 
-        {/* Empty section: explain that the response contains no rental records. */}
-        {!isLoading && !error && rentals.length === 0 && (
+        {/* Empty section: explain that the customer has no active rental. */}
+        {!isLoading && !error && !activeRental && (
           <div className="bg-white p-6 rounded-2xl border-2 border-dashed border-slate-200 text-center text-slate-500">
-            Nessun noleggio attivo al momento. <br/> Esplora la mappa per prenotare un veicolo!
+            Nessun noleggio attivo al momento. <br/> Apri Veicoli per avviare una corsa.
           </div>
         )}
 
-        {/* Rental cards: use the rental ID as the stable React key and render nested vehicle details. */}
-        {!isLoading && rentals.map((rental) => (
+        {/* Active-rental card: render current vehicle details and return controls. */}
+        {!isLoading && !error && rentals
+          .filter((rental) => rental.stato === 'attivo')
+          .map((rental) => (
           <div key={rental.codicenoleggio} className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
             <div className="flex justify-between items-start mb-2">
               <div>
@@ -440,7 +442,7 @@ export default function Dashboard() {
         ))}
       </main>
 
-      {/* Bottom navigation: open Fleet or Profile and identify the current rentals page. */}
+      {/* Bottom navigation: open Fleet or Profile and identify the active-rental page. */}
       <nav className="fixed bottom-0 w-full bg-white border-t border-slate-200 p-3 pb-safe flex justify-around items-center shadow-[0_-2px_10px_rgba(0,0,0,0.05)] z-10">
         <button
           onClick={()=>navigate(ROUTES.FLEET)}
@@ -451,7 +453,7 @@ export default function Dashboard() {
         
         <button className="flex flex-col items-center p-2 text-blue-600">
           <span className="text-2xl mb-1">🚗</span>
-          <span className="text-[10px] font-semibold">Noleggi</span>
+          <span className="text-[10px] font-semibold">Noleggio</span>
         </button>
         
         <button

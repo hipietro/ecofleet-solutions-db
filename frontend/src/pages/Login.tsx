@@ -2,9 +2,9 @@
  * File overview
  * Purpose: Present the sign-in page and exchange credentials for an access token.
  * Responsibilities: Control form inputs, send the OAuth2 form, display failures and navigate
- *   after a successful login.
+ *   to the fleet after a successful login.
  * Connections: Uses config/api and routes/paths; the backend auth router issues the token that
- *   Dashboard later sends.
+ *   protected rental and profile pages later send.
  */
 
 // --- Imports and cross-module dependencies ---
@@ -56,7 +56,7 @@ const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
       const data = await response.json()
       // Persist the bearer token for protected API requests made by other pages.
       localStorage.setItem('token', data.access_token)
-      navigate(ROUTES.DASHBOARD)
+      navigate(ROUTES.FLEET, { replace: true })
     
     } catch (err) {
       // --- Failure handling: expose request or credential errors in the form ---

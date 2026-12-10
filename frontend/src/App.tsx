@@ -1,7 +1,7 @@
 /**
  * File overview
  * Purpose: Define the client-side page routes for EcoFleet.
- * Responsibilities: Create BrowserRouter, redirect the home URL to login and map route constants
+ * Responsibilities: Create BrowserRouter, redirect the home URL to the fleet and map route constants
  *   to page components, including the dynamic vehicle-details route.
  * Connections: main.tsx renders App; routes/paths supplies URLs; Login, Dashboard, Fleet,
  *   VehicleDetails and Profile supply page content.
@@ -20,11 +20,11 @@ import Profile from './pages/Profile'
 function App() {
   return (
     <BrowserRouter>
-      {/* Route matching: the home path redirects to login; the other constants select a page. */}
+      {/* Route matching: the home path opens the fleet; the other constants select a page. */}
       <Routes>
         <Route
         path={ROUTES.HOME}// JSX braces pass the route constant as a JavaScript expression.
-        element={<Navigate to={ROUTES.LOGIN} replace/>}
+        element={<Navigate to={ROUTES.FLEET} replace />}
         />
         {/* Page routes: connect shared URL constants to the corresponding components. */}
         <Route path={ROUTES.LOGIN} element={<Login />} />

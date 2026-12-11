@@ -2,15 +2,16 @@
  * File overview
  * Purpose: Present the sign-in page and exchange credentials for an access token.
  * Responsibilities: Control form inputs, send the OAuth2 form, display failures and navigate
- *   to the fleet after a successful login.
+ *   to the requested vehicle or the fleet after a successful login.
  * Connections: Uses config/api and routes/paths; the backend auth router issues the token that
- *   protected rental and profile pages later send.
+ *   protected pages later send. VehicleDetails passes the requested vehicle ID through router
+ *   state; useLocation reads it and generatePath builds the return URL.
  */
 
 // --- Imports and cross-module dependencies ---
 import { useState } from 'react'// Import state and navigation hooks used by the login component.
 // State updates schedule a new render so the controlled inputs and feedback stay current.
-import { useNavigate } from 'react-router-dom'// Navigate between React pages without a full browser reload.
+import { generatePath, useLocation, useNavigate } from 'react-router-dom'// Navigate between React pages without a full browser reload.
 import {ROUTES} from '../routes/paths'
 import { API_BASE_URL } from '../config/api'
 
@@ -22,6 +23,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  const location = useLocation()
 
 
 // --- Form submission: prevent navigation and authenticate with the backend ---
@@ -56,7 +58,14 @@ const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
       const data = await response.json()
       // Persist the bearer token for protected API requests made by other pages.
       localStorage.setItem('token', data.access_token)
-      navigate(ROUTES.FLEET, { replace: true })
+
+      // Restore the selected vehicle after login, with the fleet as the default destination.
+      const vehicleId = location.state?.vehicleId
+      const destination = typeof vehicleId === 'number' && Number.isSafeInteger(vehicleId) && vehicleId > 0
+        ? generatePath(ROUTES.VEHICLE_DETAILS, { seriale: String(vehicleId) })
+        : ROUTES.FLEET
+
+      navigate(destination, { replace: true })
     
     } catch (err) {
       // --- Failure handling: expose request or credential errors in the form ---

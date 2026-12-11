@@ -2,11 +2,12 @@
  * File overview
  * Purpose: Display vehicle details and start an authenticated rental from the selected vehicle.
  * Responsibilities: Load details when the URL changes, cancel obsolete detail requests, show
- *   pricing and availability, and handle rental submission progress and feedback.
+ *   pricing and availability, preserve the selected vehicle through login and handle rental
+ *   submission progress and feedback.
  * Connections: App registers the dynamic route; Fleet generates vehicle-specific links;
  *   routes/paths supplies navigation paths; config/api supplies the API base URL; types/fleet
  *   describes the fleet response; the rentals router resolves the pickup location, and Dashboard
- *   displays the rental after a successful start.
+ *   displays the rental after a successful start. Login reads the vehicle ID passed in router state.
  */
 
 //---Imports and navigation dependencies ---
@@ -26,7 +27,7 @@ export default function VehicleDetails(){
     const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState('')
 
-    //rental state: track submission progress and feedback---
+    // --- Rental state: track submission progress and feedback. ---
     const navigate=useNavigate()
     const [isStarting, setIsStarting] = useState(false)
     const [startError, setStartError] =useState('')
@@ -82,13 +83,15 @@ export default function VehicleDetails(){
         return () => controller.abort()
     }, [seriale]) // -[seriale] react repeats the effect if the vehicle changes in the URL. the cleanup ends the previous request
 
-    //rental start: authenticate the request and open the rental history after success--
+    // --- Rental start: preserve the vehicle through login and open the active rental after success. ---
     const handleStartRental=async() => {
         if(!vehicle || isStarting) return
 
         const token = localStorage.getItem('token')
         if (!token){
-            navigate(ROUTES.LOGIN)
+            navigate(ROUTES.LOGIN, {
+                state: { vehicleId: vehicle.serialeveicolo },
+            })
             return
         }
 
@@ -105,10 +108,12 @@ export default function VehicleDetails(){
                 body: JSON.stringify({veicolo: vehicle.serialeveicolo}),
             })
 
-            //Clear expired credentials before returning to login.
+            // Preserve the selected vehicle when an expired session requires a new login.
             if(response.status===401){
                 localStorage.removeItem('token')
-                navigate(ROUTES.LOGIN)
+                navigate(ROUTES.LOGIN, {
+                    state: { vehicleId: vehicle.serialeveicolo },
+                })
                 return
             }
 

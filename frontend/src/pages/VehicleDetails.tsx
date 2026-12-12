@@ -7,12 +7,14 @@
  * Connections: App registers the dynamic route; Fleet generates vehicle-specific links;
  *   routes/paths supplies navigation paths; config/api supplies the API base URL; types/fleet
  *   describes the fleet response; the rentals router resolves the pickup location, and Dashboard
- *   displays the rental after a successful start. Login reads the vehicle ID passed in router state.
+ *   displays the rental after a successful start. loginNavigation preserves the detail URL through
+ *   authentication; AppNavigation provides the shared menu and logout.
  */
 
 //---Imports and navigation dependencies ---
-import {Link, useNavigate, useParams} from 'react-router-dom'
+import {Link, useLocation, useNavigate, useParams} from 'react-router-dom'
 import {ROUTES} from '../routes/paths'
+import { getLoginUrl } from '../routes/loginNavigation'
 import { useEffect, useState } from 'react'
 import { API_BASE_URL } from '../config/api'
 import type { Vehicle } from '../types/fleet'
@@ -20,6 +22,7 @@ import type { Vehicle } from '../types/fleet'
 export default function VehicleDetails(){
     //--- route data: extract the vehicle identifier from the current URL.---
     const {seriale} =useParams()//useParams returns an object with URL's parameters 
+    const location = useLocation()
 
     // --- request state: store vehicle details, loading progress and user feedback. --- 
     // -Vehicle here stores a single vehicle, null means we dont have data yet, diff from Fleet
@@ -89,9 +92,7 @@ export default function VehicleDetails(){
 
         const token = localStorage.getItem('token')
         if (!token){
-            navigate(ROUTES.LOGIN, {
-                state: { vehicleId: vehicle.serialeveicolo },
-            })
+            navigate(getLoginUrl(location.pathname))
             return
         }
 
@@ -111,9 +112,7 @@ export default function VehicleDetails(){
             // Preserve the selected vehicle when an expired session requires a new login.
             if(response.status===401){
                 localStorage.removeItem('token')
-                navigate(ROUTES.LOGIN, {
-                    state: { vehicleId: vehicle.serialeveicolo },
-                })
+                navigate(getLoginUrl(location.pathname))
                 return
             }
 
@@ -139,7 +138,7 @@ export default function VehicleDetails(){
 
     // --- Page rendering: show navigation, request feedback and the loaded vehicle details. ---
     return(
-        <main className='min-h-screen bg-slate-50 p-6'>
+        <main className='app-page bg-slate-50 p-6'>
             <Link
                 to={ROUTES.FLEET}
                 className='mb-6 inline-block text-blue-600'

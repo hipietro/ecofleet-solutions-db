@@ -2,22 +2,20 @@
  * File overview
  * Purpose: Present the fleet as the app entry page and filter available vehicles by brand.
  * Responsibilities: Fetch availability, derive brand options and matching vehicles, and render
- *   request feedback, individual hourly rates, vehicle-detail links and session-aware navigation.
+ *   request feedback, individual hourly rates and vehicle-detail links.
  * Connections: Uses config/api, routes/paths and types/fleet; calls the backend fleet router and
- *   opens Dashboard, Profile or Login and generates VehicleDetails URLs for each vehicle.
+ *   generates VehicleDetails URLs; AppNavigation provides the shared customer menu and logout.
  */
 
 // --- Imports and cross-module dependencies ---
-import { Link, generatePath, useNavigate } from "react-router-dom"
+import { Link, generatePath } from "react-router-dom"
 import { useEffect, useState } from "react"
 import { API_BASE_URL } from "../config/api"
 import type { Vehicle } from "../types/fleet"
 import {ROUTES} from '../routes/paths'
 
-// --- Page state: token presence for navigation, available vehicles and request feedback. ---
+// --- Page state: available vehicles and request feedback. ---
 export default function Fleet(){
-    const navigate = useNavigate()
-    const token = localStorage.getItem('token')
     const [vehicles, setVehicles] = useState<Vehicle[]>([])// Keep vehicles, loading state and request feedback between renders.
     const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState('')
@@ -79,24 +77,8 @@ export default function Fleet(){
 
     {/* Vehicle cards: render matching vehicles with identity and hourly pricing. */}
     return(
-        <main className="min-h-screen bg-slate-50 p-6">
-            {/* Main navigation: show account destinations when a token is present, otherwise offer login. */}
-            <nav aria-label='Navigazione principale' className='mb-6 flex flex-wrap gap-4 text-blue-600'>
-                {token ? (
-                    <>
-                        <button type='button' onClick={() => navigate(ROUTES.DASHBOARD)}>
-                            Noleggio attivo
-                        </button>
-                        <button type='button' onClick={() => navigate(ROUTES.PROFILE)}>
-                            Profilo
-                        </button>
-                    </>
-                ) : (
-                    <button type='button' onClick={() => navigate(ROUTES.LOGIN)}>
-                        Accedi
-                    </button>
-                )}
-            </nav>
+        <main className="app-page bg-slate-50 p-6">
+
 
             <h1 className="text-2xl font-bold text-slate-800">
                 Veicoli disponibili

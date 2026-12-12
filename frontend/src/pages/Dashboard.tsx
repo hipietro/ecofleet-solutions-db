@@ -3,12 +3,13 @@
  * Purpose: Display the active customer rental and submit its station return.
  * Responsibilities: Read the token, fetch personal rentals, display the active journey, render
  *   rental status, start/end timestamps, final costs and nested vehicle information, and expose
- *   logout, navigation and station/access-point selection for the active rental. Cancel stale
+ *   station/access-point selection for the active rental. Cancel stale
  *   point requests, match free operational points to the active vehicle connector, collect demo
  *   mileage and refresh history after the backend confirms completion.
  * Connections: Uses config/api, routes/paths and types/fleet; calls the backend rentals router
  *   for history and current battery data, calls fleet station and access-point endpoints,
- *   and links to Login, Fleet and Profile.
+ *   and uses loginNavigation to preserve the journey screen through authentication. AppNavigation
+ *   supplies the shared customer menu and logout.
  */
 
 // --- Imports and cross-module dependencies ---
@@ -16,6 +17,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Rental, ChargingStation, ChargingAccessPoint } from '../types/fleet'
 import {ROUTES} from '../routes/paths'
+import { getLoginUrl } from '../routes/loginNavigation'
 import { API_BASE_URL } from '../config/api'
 
 // --- Page state and navigation: read the stored token and prepare the history request. ---
@@ -49,7 +51,7 @@ export default function Dashboard() {
   useEffect(() => {
     // --- Missing-session branch: return to login before making a protected API request. ---
     if (!token) {
-      navigate(ROUTES.LOGIN)
+      navigate(getLoginUrl(ROUTES.DASHBOARD), { replace: true })
       return
     }
 
@@ -68,7 +70,7 @@ export default function Dashboard() {
         // --- Expired or rejected session: clear local credentials and return to login. ---
         if (response.status === 401) {
           localStorage.removeItem('token')
-          navigate(ROUTES.LOGIN)
+          navigate(getLoginUrl(ROUTES.DASHBOARD), { replace: true })
           return
         }
 
@@ -153,7 +155,7 @@ export default function Dashboard() {
   const handleStopRental = async (rentalId: number) => {
     if (isStopping || stopMessage) return
     if (!token) {
-      navigate(ROUTES.LOGIN)
+      navigate(getLoginUrl(ROUTES.DASHBOARD), { replace: true })
       return
     }
 
@@ -185,7 +187,7 @@ export default function Dashboard() {
       // Expired sessions return to login without treating the request as a confirmed completion.
       if (response.status === 401) {
         localStorage.removeItem('token')
-        navigate(ROUTES.LOGIN)
+        navigate(getLoginUrl(ROUTES.DASHBOARD), { replace: true })
         return
       }
 
@@ -210,31 +212,19 @@ export default function Dashboard() {
     }
   }
 
-  // --- Logout action: remove local credentials and navigate using the shared login path. ---
-  const handleLogout = () => {
-    localStorage.removeItem('token')
-    navigate(ROUTES.LOGIN)
-  }
-
   // --- Render guard: hide protected page content while the missing-token redirect is scheduled. ---
   if (!token) return null
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="app-page bg-slate-50 flex flex-col font-sans">
       
-      {/* Header: identify the application and invoke the token-clearing logout handler. */}
+      {/* Header: identify the application above the active journey. */}
       <header className="bg-blue-600 text-white p-4 shadow-md flex justify-between items-center sticky top-0 z-10">
         <h1 className="text-xl font-bold">EcoFleet</h1>
-        <button 
-          onClick={handleLogout}
-          className="text-sm bg-blue-700 hover:bg-blue-800 px-3 py-1 rounded-full transition-colors"
-        >
-          Esci
-        </button>
       </header>
 
       {/* Active-rental content: request feedback, empty state and current journey controls. */}
-      <main className="flex-1 p-4 pb-24">
+      <main className="flex-1 p-4">
         <h2 className="text-2xl font-semibold text-slate-800 mb-4">Noleggio Attivo</h2>
 
         {/* Loading section: keep progress feedback visible while the history request is pending. */}
@@ -442,28 +432,6 @@ export default function Dashboard() {
         ))}
       </main>
 
-      {/* Bottom navigation: open Fleet or Profile and identify the active-rental page. */}
-      <nav className="fixed bottom-0 w-full bg-white border-t border-slate-200 p-3 pb-safe flex justify-around items-center shadow-[0_-2px_10px_rgba(0,0,0,0.05)] z-10">
-        <button
-          onClick={()=>navigate(ROUTES.FLEET)}
-          className="flex flex-col items-center p-2 text-slate-400 hover:text-blue-600 transition-colors">
-          <span className="text-2xl mb-1">🚙</span>
-          <span className="text-[10px] font-semibold">Veicoli</span>
-        </button>
-        
-        <button className="flex flex-col items-center p-2 text-blue-600">
-          <span className="text-2xl mb-1">🚗</span>
-          <span className="text-[10px] font-semibold">Noleggio</span>
-        </button>
-        
-        <button
-          onClick={()=>navigate(ROUTES.PROFILE)}
-          className="flex flex-col items-center p-2 text-slate-400 hover:text-blue-600 transition-colors"
-          >
-            <span className="text-2xl mb-1">👤</span>
-            <span className="text-[10px] font-semibold">Profilo</span>
-        </button>
-      </nav>
 
     </div>
   )

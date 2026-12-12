@@ -3,10 +3,11 @@
  * Purpose: Present account details, virtual-wallet controls and completed customer journeys.
  * Responsibilities: Load the profile, handle request feedback, redirect rejected sessions to
  *   Login, coordinate virtual top-ups and load completed journeys on demand.
- * Connections: App registers the page; Dashboard opens it; routes/paths supplies navigation,
+ * Connections: App registers the page; AppNavigation opens it; routes/paths supplies navigation,
  *   config/api supplies the base URL and types/auth describes account and wallet responses
  *   from GET /api/auth/me and POST /api/auth/wallet/topup; types/fleet describes the personal
- *   rental history returned by GET /api/rentals/me.
+ *   rental history returned by GET /api/rentals/me. loginNavigation preserves the profile destination;
+ *   AppNavigation supplies the shared menu and logout.
  */
 
 //-- imports and cross-module dependencies--
@@ -14,6 +15,7 @@ import {useEffect, useState} from 'react'
 import {Link, useNavigate} from 'react-router-dom'
 import { API_BASE_URL } from '../config/api'
 import {ROUTES} from '../routes/paths'
+import { getLoginUrl } from '../routes/loginNavigation'
 import type { UserProfile, WalletTopupResponse } from '../types/auth'
 import type { Rental } from '../types/fleet'
 
@@ -37,7 +39,7 @@ export default function Profile(){
     //--- profile effect: load the current account and cancel obsolete requests---
     useEffect(() => {
         if(!token){
-            navigate(ROUTES.LOGIN, {replace: true})
+            navigate(getLoginUrl(ROUTES.PROFILE), { replace: true })
             return
         }
 
@@ -57,7 +59,7 @@ export default function Profile(){
                 //--- rejected session: remove the token and request a new login
                 if(response.status === 401){
                     localStorage.removeItem('token')
-                    navigate(ROUTES.LOGIN, {replace:true})
+                    navigate(getLoginUrl(ROUTES.PROFILE), { replace: true })
                     return
                 }
 
@@ -107,7 +109,7 @@ export default function Profile(){
             // --- Rejected session: clear credentials and return to login. ---
             if (response.status === 401) {
                 localStorage.removeItem('token')
-                navigate(ROUTES.LOGIN, { replace: true })
+                navigate(getLoginUrl(ROUTES.PROFILE), { replace: true })
                 return
             }
 
@@ -148,7 +150,7 @@ export default function Profile(){
 
             if (response.status === 401) {
                 localStorage.removeItem('token')
-                navigate(ROUTES.LOGIN, { replace: true })
+                navigate(getLoginUrl(ROUTES.PROFILE), { replace: true })
                 return
             }
             if (!response.ok) throw new Error('Unable to load trip history')
@@ -167,7 +169,7 @@ export default function Profile(){
 
     //--- page rendering: navigation, feedback and authenticated account data---
     return(
-        <main className='min-h-screen bg-slate-50 p-6'>
+        <main className='app-page bg-slate-50 p-6'>
             <Link to={ROUTES.DASHBOARD} className='mb-6 inline-block text-blue-600'>
                 ← Noleggio attivo
             </Link>

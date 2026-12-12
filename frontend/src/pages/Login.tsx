@@ -2,18 +2,18 @@
  * File overview
  * Purpose: Present the sign-in page and exchange credentials for an access token.
  * Responsibilities: Control form inputs, send the OAuth2 form, display failures and navigate
- *   to the requested vehicle or the fleet after a successful login.
+ *   to the requested screen or the fleet after a successful login.
  * Connections: Uses config/api and routes/paths; the backend auth router issues the token that
- *   protected pages later send. VehicleDetails passes the requested vehicle ID through router
- *   state; useLocation reads it and generatePath builds the return URL.
+ *   protected pages later send. loginNavigation resolves destinations from the login URL or older
+ *   router state; AppNavigation provides the persistent menu.
  */
 
 // --- Imports and cross-module dependencies ---
 import { useState } from 'react'// Import state and navigation hooks used by the login component.
 // State updates schedule a new render so the controlled inputs and feedback stay current.
-import { generatePath, useLocation, useNavigate } from 'react-router-dom'// Navigate between React pages without a full browser reload.
-import {ROUTES} from '../routes/paths'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { API_BASE_URL } from '../config/api'
+import { getLoginDestination } from '../routes/loginNavigation'
 
 
 // --- Login component: credentials, feedback and successful-login navigation ---
@@ -59,11 +59,8 @@ const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
       // Persist the bearer token for protected API requests made by other pages.
       localStorage.setItem('token', data.access_token)
 
-      // Restore the selected vehicle after login, with the fleet as the default destination.
-      const vehicleId = location.state?.vehicleId
-      const destination = typeof vehicleId === 'number' && Number.isSafeInteger(vehicleId) && vehicleId > 0
-        ? generatePath(ROUTES.VEHICLE_DETAILS, { seriale: String(vehicleId) })
-        : ROUTES.FLEET
+      // Resolve the intended screen from the address, including after a login-page reload.
+      const destination = getLoginDestination(location.search, location.state)
 
       navigate(destination, { replace: true })
     
@@ -79,7 +76,7 @@ const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
 
   // --- Page rendering: branding, request feedback and the credential form. ---
   return (
-    <div className="min-h-screen bg-slate-50 p-6 flex flex-col justify-center">
+    <div className="app-page bg-slate-50 p-6 flex flex-col justify-center">
       <h1 className="text-3xl font-bold text-center text-blue-600 mb-8">EcoFleet</h1>
       
       <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">

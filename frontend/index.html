@@ -1,7 +1,7 @@
 <!--
 File overview
 Purpose: Provide the HTML document served by Vite and used to mount React.
-Responsibilities: Declare page metadata, the root container and the TypeScript module entry point.
+Responsibilities: Declare page metadata, a safe-area-aware viewport, the root and module entry point.
 Connections: src/main.tsx mounts App in #root; public/favicon.svg supplies the browser icon.
 -->
 <!doctype html>
@@ -10,7 +10,7 @@ Connections: src/main.tsx mounts App in #root; public/favicon.svg supplies the b
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>frontend</title>
   </head>
   <body>

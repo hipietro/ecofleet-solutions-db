@@ -1,10 +1,11 @@
 # File overview
 # Purpose: Expose public vehicle, charging-station and access-point endpoints.
-# Responsibilities: Filter vehicles, retrieve rates and connector types, list stations and expose
-#   recorded occupancy and technical operability without treating unknown points as available.
+# Responsibilities: Filter vehicles, retrieve rates, connector types and current parking details,
+#   list stations and expose recorded slot occupancy and technical operability.
 # Connections: Uses schemas/fleet and db/connection; the React Fleet page consumes the
 #   available-vehicle list and VehicleDetails consumes the individual vehicle response. Station
 #   locations come from migration 002; migrations 003 and 004 supply occupancy and operability.
+#   Vehicle parking details join PosizioneParcheggio with the assigned station when present.
 
 # --- Imports and module dependencies ---
 from typing import List
@@ -57,11 +58,29 @@ def get_vehicle_by_id(seriale: int):
     with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT serialeveicolo, marca, modello, targa, statooperativo, kmtotali,
-                       get_costo_orario_veicolo(serialeveicolo) AS costoorario,
-                       get_tipo_connettore_veicolo(serialeveicolo) AS tipo_connettore
-                FROM Veicolo 
-                WHERE serialeveicolo = %s;
+                SELECT v.serialeveicolo, v.marca, v.modello, v.targa,
+                       v.statooperativo, v.kmtotali,
+                       get_costo_orario_veicolo(v.serialeveicolo) AS costoorario,
+                       get_tipo_connettore_veicolo(v.serialeveicolo) AS tipo_connettore,
+                       CASE WHEN p.veicolo IS NULL THEN NULL ELSE
+                           jsonb_build_object(
+                               'tipo_luogo', p.tipo_luogo,
+                               'codicehub', p.codicehub,
+                               'numerostazione', p.numerostazione,
+                               'numeropunto', p.numeropunto,
+                               'nome_stazione', s.nome,
+                               'indirizzo_stazione', s.indirizzo,
+                               'latitudine', COALESCE(p.latitudine, s.latitudine),
+                               'longitudine', COALESCE(p.longitudine, s.longitudine)
+                           )
+                       END AS posizione_parcheggio
+                FROM Veicolo AS v
+                LEFT JOIN PosizioneParcheggio AS p
+                    ON p.veicolo = v.serialeveicolo
+                LEFT JOIN StazioneRicarica AS s
+                    ON s.codicehub = p.codicehub
+                    AND s.numerostazione = p.numerostazione
+                WHERE v.serialeveicolo = %s;
             """, (seriale,))
             
             # Distinguish an unknown vehicle from a successful detail response.

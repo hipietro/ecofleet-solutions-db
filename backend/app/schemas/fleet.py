@@ -1,7 +1,7 @@
 # File overview
 # Purpose: Describe public vehicle, charging-station and access-point payloads returned by the API.
-# Responsibilities: Declare vehicle details and connector types, station locations, occupancy and
-#   nullable technical operability, preserving unknown values rather than inventing availability.
+# Responsibilities: Declare vehicle details, optional current parking, connector types, station
+#   locations, slot occupancy and nullable technical operability while preserving unknown values.
 # Connections: api/routes/fleet uses these response models; schemas/rentals reuses VehicleResponse;
 #   frontend/src/types/fleet.ts mirrors the vehicle contract.
 
@@ -24,10 +24,21 @@ class VehicleResponse(BaseModel):
     tipo_connettore: str | None=None
 
 
-# --- Vehicle detail contract inheriting the same fields used by the public list. ---
+# -- current parking contract: station identity and labels or recorded street coordinates
+class VehicleParkingResponse(BaseModel):
+    tipo_luogo: Literal['stazione', 'strada']
+    codicehub: int | None=None
+    numerostazione: int | None = None
+    numeropunto: int |None = None
+    nome_stazione: str | None = None
+    indirizzo_stazione: str | None= None
+    latitudine: float | None= None
+    longitudine: float | None = None
+
+
+#-- vehicle detail contract: include the recorded current parking location when available
 class VehicleDetailResponse(VehicleResponse):
-    #made for future, so we can add more specific fields later (ex. battery levels, hub location...)
-    pass
+    posizione_parcheggio: VehicleParkingResponse | None = None
 
 
 #--- station contract: preserve unknown details and coordinates as null
